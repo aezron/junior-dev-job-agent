@@ -1,0 +1,40 @@
+{
+  "candidate_profile": {
+    "full_name": "Aaron Beattie",
+    "location": "Berlin, Germany",
+    "email": "aaron@example.com",
+    "target_level": "junior",
+    "role_preferences": [
+      "frontend",
+      "full_stack",
+      "backend"
+    ]
+  },
+  "lead_project": {
+    "name": "Litigma",
+    "repo_path": "/Users/aaronbeattie/Desktop/projects/alexai",
+    "one_line_summary": "GDPR-aware legal document workflow platform with React, Rust, OCR, async LLM jobs, and role-based APIs."
+  },
+  "job_target": {
+    "company": "Example Company",
+    "role_title": "Junior Full-Stack Developer",
+    "location": "Berlin / Hybrid",
+    "job_type": "full_time",
+    "application_channel": "company_site",
+    "job_description": "We are looking for a junior full-stack developer with React, TypeScript, API development, SQL, and interest in AI-powered products."
+  },
+  "output_request": {
+    "generate_cv_summary": true,
+    "generate_lead_project_entry": true,
+    "generate_cover_letter": true,
+    "generate_short_message": true,
+    "generate_interview_talking_points": true,
+    "tone": "direct_grounded"
+  },
+  "constraints": {
+    "use_only_lead_project": true,
+    "max_cover_letter_words": 320,
+    "max_cv_bullets": 4
+  },
+  "notes": "Position Litigma as the main project and adapt the wording to the role without exaggerating seniority."
+}

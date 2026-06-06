@@ -1,0 +1,14 @@
+.DS_Store
+
+# Private application drafts and outreach materials
+applications/
+
+# Local app artifacts
+app/node_modules/
+app/dist/
+app/.env
+app/server/data/store.json
+
+# OS/editor noise
+.vscode/
+.idea/

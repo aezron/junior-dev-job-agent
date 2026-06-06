@@ -1,0 +1,37 @@
+{
+  "version": 4,
+  "candidateProfile": {
+    "name": "Demo Candidate",
+    "email": "demo@example.com",
+    "location": "Berlin, Germany",
+    "targetRole": "Software Engineer",
+    "rolePreference": "full_stack",
+    "extraContext": "English-speaking candidate using the app in human-review mode."
+  },
+  "projectFacts": [
+    {
+      "id": "litigma",
+      "title": "Litigma",
+      "content": "Lead project. Workflow-heavy legal-tech product spanning React/Vite frontend, Rust/Axum backend, Postgres-backed state, OCR/extraction flows, anonymisation, and queue-based LLM processing."
+    }
+  ],
+  "sourceConfigs": [
+    {
+      "id": "ashby-qontext",
+      "type": "ashby",
+      "label": "Qontext",
+      "boardToken": "qontext",
+      "enabled": true
+    }
+  ],
+  "answerLibrary": [
+    {
+      "id": "answer-why-company",
+      "question": "Why do you want to work here?",
+      "answer": "I’m interested in roles where product quality, user workflow, and practical technical execution matter together.",
+      "tags": ["why-us", "motivation"]
+    }
+  ],
+  "savedJobs": [],
+  "applications": []
+}
