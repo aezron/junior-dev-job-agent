@@ -7,6 +7,8 @@ Open:
 - `/demo` for the standalone grounded-answer prototype
 - `/` for the larger job-tracker and application-pack workflow
 
+![Grounded-answer demo screenshot](demo-screenshot-hero.png)
+
 If time is short, show `/demo` first. It is easier to understand quickly.
 
 ## Demo Story

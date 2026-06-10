@@ -85,6 +85,8 @@ Standalone demo surface:
 
 This route isolates the grounded multi-document answer prototype from the larger job-tracker workflow, which makes it easier to show as a focused portfolio piece.
 
+![Standalone grounded-answer demo hero](docs/demo-screenshot-hero.png)
+
 ## Standalone Demo
 
 The `/demo` surface exists to present one narrow product idea cleanly:
