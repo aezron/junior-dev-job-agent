@@ -5,6 +5,7 @@ import {
   generateScreeningAnswer,
   loadTrackerBootstrap,
   parseManualJob,
+  runContextDemo,
   saveAnswerLibrary,
   saveCandidateProfile,
   saveGeneratedApplication,
@@ -23,6 +24,8 @@ import type {
   ApplicationReviewState,
   ApplicationStatus,
   CandidateProfile,
+  ContextDemoDocument,
+  ContextDemoResponse,
   GeneratedApplication,
   JobResult,
   ManualJobIntakeInput,
@@ -51,6 +54,28 @@ const defaultManualIntake: ManualJobIntakeInput = {
   company: "",
   location: "",
 };
+const defaultContextDemoQuestion =
+  "Can this quote be approved today, and what information is still missing?";
+const defaultContextDemoDocuments: ContextDemoDocument[] = [
+  {
+    id: "context-doc-1",
+    label: "Submission Summary",
+    text:
+      "Applicant: Northside Storage GmbH. Requested product: commercial property cover for a light-industrial warehouse in Leipzig. Requested start date: 1 July 2026. Building renovated in 2022. Broker states sprinkler certificate has been supplied and occupancy is standard storage.",
+  },
+  {
+    id: "context-doc-2",
+    label: "Underwriting Rules",
+    text:
+      "Warehouse submissions can be bound same day if claims history is available, sprinkler confirmation is present, and there is no unresolved flood exposure exception. For flood-exposed properties the standard deductible is EUR 25,000. Quotes are indicative only until prior claims history is received.",
+  },
+  {
+    id: "context-doc-3",
+    label: "Broker Follow-up Note",
+    text:
+      "Sprinkler certificate received on 8 June. Flood zone check completed and accepted with standard deductible. Prior three-year claims run is still missing and has not yet been received from the client.",
+  },
+];
 const applicationStatuses: ApplicationStatus[] = [
   "saved",
   "drafting",
@@ -479,6 +504,221 @@ function CopyButton({ value }: { value: string }) {
   );
 }
 
+type GroundedAnswerDemoSectionProps = {
+  standalone?: boolean;
+  documents: ContextDemoDocument[];
+  question: string;
+  result: ContextDemoResponse | null;
+  error: string;
+  running: boolean;
+  onReset: () => void;
+  onAddDocument: () => void;
+  onRun: () => void;
+  onQuestionChange: (value: string) => void;
+  onUpdateDocument: (documentId: string, patch: Partial<ContextDemoDocument>) => void;
+  onRemoveDocument: (documentId: string) => void;
+};
+
+function GroundedAnswerDemoSection({
+  standalone = false,
+  documents,
+  question,
+  result,
+  error,
+  running,
+  onReset,
+  onAddDocument,
+  onRun,
+  onQuestionChange,
+  onUpdateDocument,
+  onRemoveDocument,
+}: GroundedAnswerDemoSectionProps) {
+  return (
+    <div className={standalone ? "grounded-demo-shell" : "facts-editor"}>
+      <div className="section-head">
+        <div>
+          <p className="eyebrow">Grounded answer demo</p>
+          <h2>Multi-document answer with evidence trace</h2>
+          {standalone ? (
+            <p className="lede demo-lede">
+              A small product prototype for answering operational questions from source documents,
+              showing which evidence was used and warning when required context is still missing.
+            </p>
+          ) : null}
+        </div>
+        <div className="action-row">
+          <button className="ghost-button" onClick={onReset} type="button">
+            Reset sample
+          </button>
+          <button className="ghost-button" onClick={onAddDocument} type="button">
+            Add document
+          </button>
+          <button className="primary-button" onClick={onRun} disabled={running} type="button">
+            {running ? "Running..." : "Run demo"}
+          </button>
+        </div>
+      </div>
+
+      {standalone ? (
+        <div className="provider-row">
+          <span className="chip accent">Grounded answers</span>
+          <span className="chip">Evidence trace</span>
+          <span className="chip">Missing-context warning</span>
+          <span className="chip">Deterministic fallback</span>
+        </div>
+      ) : null}
+
+      <div className="candidate-grid">
+        <label className="wide">
+          Question
+          <input
+            value={question}
+            onChange={(event) => onQuestionChange(event.target.value)}
+            placeholder="Ask a question that should be answered from the source documents only."
+          />
+        </label>
+      </div>
+
+      <div className="facts-grid">
+        {documents.map((document) => (
+          <label key={document.id} className="fact-card">
+            Document label
+            <input
+              value={document.label}
+              onChange={(event) => onUpdateDocument(document.id, { label: event.target.value })}
+              placeholder="Broker note"
+            />
+            Document text
+            <textarea
+              rows={6}
+              value={document.text}
+              onChange={(event) => onUpdateDocument(document.id, { text: event.target.value })}
+              placeholder="Paste the source text for this document."
+            />
+            <button className="ghost-button" onClick={() => onRemoveDocument(document.id)} type="button">
+              Remove
+            </button>
+          </label>
+        ))}
+      </div>
+
+      {error ? <p className="error-text">{error}</p> : null}
+
+      {result ? (
+        <div className="output-grid context-demo-output">
+          <section className="output-card">
+            <div className="output-head">
+              <h3>Answer</h3>
+            </div>
+            <div className="provider-row">
+              <span className={`chip ${result.completeness === "grounded" ? "accent" : ""}`}>
+                {result.completeness.replace(/_/g, " ")}
+              </span>
+              <span className="chip">
+                {result.generationMeta.strategy === "llm"
+                  ? `${result.generationMeta.providerName} / ${result.generationMeta.model}`
+                  : "deterministic fallback"}
+              </span>
+            </div>
+            <p>{result.answer}</p>
+            {result.generationMeta.fallbackReason ? (
+              <p className="subtle-note">Fallback reason: {result.generationMeta.fallbackReason}</p>
+            ) : null}
+          </section>
+
+          <section className="output-card">
+            <div className="output-head">
+              <h3>Missing context</h3>
+            </div>
+            {result.missingInformation.length ? (
+              <ul className="compact-list">
+                {result.missingInformation.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="subtle-note">No explicit missing-information signals were detected.</p>
+            )}
+          </section>
+
+          <section className="output-card span-two">
+            <div className="output-head">
+              <h3>Evidence trace</h3>
+            </div>
+            <div className="history-list">
+              {result.citations.map((citation) => (
+                <article key={`${citation.documentId}-${citation.excerpt}`} className="history-item">
+                  <div>
+                    <strong>{citation.label}</strong>
+                    <p className="tracker-note-preview">{citation.excerpt}</p>
+                  </div>
+                  <span className="chip">Score {citation.score}</span>
+                </article>
+              ))}
+            </div>
+            {result.notes.length ? (
+              <div className="note-stack">
+                {result.notes.map((note) => (
+                  <p key={note} className="subtle-note">
+                    {note}
+                  </p>
+                ))}
+              </div>
+            ) : null}
+          </section>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function DemoPage(props: GroundedAnswerDemoSectionProps) {
+  return (
+    <div className="page-shell demo-shell">
+      <div className="bg-grid" />
+      <header className="hero panel reveal">
+        <div>
+          <p className="eyebrow">Portfolio demo</p>
+          <h1>Grounded multi-document answers with explicit evidence.</h1>
+          <p className="lede">
+            This surface isolates one product idea from the larger app: answer a question from
+            source documents, show the evidence used, and flag when the available context is still
+            incomplete.
+          </p>
+        </div>
+        <div className="hero-stat-block">
+          <div className="hero-stat">
+            <span>Question answering mode</span>
+            <strong>Grounded only</strong>
+          </div>
+          <div className="hero-stat">
+            <span>Traceability</span>
+            <strong>Source excerpts</strong>
+          </div>
+          <div className="hero-stat">
+            <span>Risk control</span>
+            <strong>Missing-context warning</strong>
+          </div>
+          <div className="hero-stat">
+            <span>Back to full app</span>
+            <strong>
+              <a className="inline-link" href="/">
+                Open tracker
+              </a>
+            </strong>
+          </div>
+        </div>
+      </header>
+
+      <main className="demo-workspace">
+        <section className="panel reveal">
+          <GroundedAnswerDemoSection {...props} standalone />
+        </section>
+      </main>
+    </div>
+  );
+}
+
 export default function App() {
   const [query, setQuery] = useState(defaultQuery);
   const [location, setLocation] = useState(defaultLocation);
@@ -524,6 +764,12 @@ export default function App() {
   const [screeningAnswerNotes, setScreeningAnswerNotes] = useState<string[]>([]);
   const [screeningAnswerMeta, setScreeningAnswerMeta] = useState<GeneratedApplication["generationMeta"] | null>(null);
   const [generatingScreeningAnswer, setGeneratingScreeningAnswer] = useState(false);
+  const [contextDemoDocuments, setContextDemoDocuments] =
+    useState<ContextDemoDocument[]>(defaultContextDemoDocuments);
+  const [contextDemoQuestion, setContextDemoQuestion] = useState(defaultContextDemoQuestion);
+  const [contextDemoResult, setContextDemoResult] = useState<ContextDemoResponse | null>(null);
+  const [contextDemoError, setContextDemoError] = useState("");
+  const [runningContextDemo, setRunningContextDemo] = useState(false);
   const [applyPlan, setApplyPlan] = useState<ApplyPlanResponse | null>(null);
   const [generatingApplyPlan, setGeneratingApplyPlan] = useState(false);
 
@@ -814,6 +1060,25 @@ export default function App() {
     }
   }
 
+  async function handleRunContextDemo() {
+    if (!contextDemoQuestion.trim()) return;
+
+    setRunningContextDemo(true);
+    setContextDemoError("");
+
+    try {
+      const result = await runContextDemo(
+        contextDemoQuestion,
+        contextDemoDocuments.filter((document) => document.label.trim() || document.text.trim()),
+      );
+      setContextDemoResult(result);
+    } catch (error) {
+      setContextDemoError(error instanceof Error ? error.message : "Context demo failed");
+    } finally {
+      setRunningContextDemo(false);
+    }
+  }
+
   async function handleGenerateApplyPlan() {
     if (!selectedJob || !application) return;
 
@@ -1027,6 +1292,62 @@ export default function App() {
     setApplyPlan(null);
   }, [selectedJob?.id, application?.coverLetter]);
 
+  const isDemoSurface =
+    typeof window !== "undefined" && /^\/demo\/?$/.test(window.location.pathname);
+
+  function resetContextDemo() {
+    setContextDemoDocuments(defaultContextDemoDocuments);
+    setContextDemoQuestion(defaultContextDemoQuestion);
+    setContextDemoResult(null);
+    setContextDemoError("");
+  }
+
+  function addContextDemoDocument() {
+    setContextDemoDocuments((current) => [
+      ...current,
+      {
+        id: `context-doc-${Date.now()}`,
+        label: "",
+        text: "",
+      },
+    ]);
+  }
+
+  function updateContextDemoDocument(documentId: string, patch: Partial<ContextDemoDocument>) {
+    setContextDemoDocuments((current) =>
+      current.map((entry) => (entry.id === documentId ? { ...entry, ...patch } : entry)),
+    );
+    setContextDemoResult(null);
+  }
+
+  function removeContextDemoDocument(documentId: string) {
+    setContextDemoDocuments((current) =>
+      current.length > 1 ? current.filter((entry) => entry.id !== documentId) : current,
+    );
+    setContextDemoResult(null);
+  }
+
+  if (isDemoSurface) {
+    return (
+      <DemoPage
+        documents={contextDemoDocuments}
+        question={contextDemoQuestion}
+        result={contextDemoResult}
+        error={contextDemoError}
+        running={runningContextDemo}
+        onReset={resetContextDemo}
+        onAddDocument={addContextDemoDocument}
+        onRun={() => void handleRunContextDemo()}
+        onQuestionChange={(value) => {
+          setContextDemoQuestion(value);
+          setContextDemoResult(null);
+        }}
+        onUpdateDocument={updateContextDemoDocument}
+        onRemoveDocument={removeContextDemoDocument}
+      />
+    );
+  }
+
   return (
     <div className="page-shell">
       <div className="bg-grid" />
@@ -1039,6 +1360,11 @@ export default function App() {
             project facts, follow-up dates, and document history in one place without training a
             custom model.
           </p>
+          <div className="action-row hero-actions">
+            <a className="link-button" href="/demo">
+              Open grounded demo
+            </a>
+          </div>
         </div>
         <div className="hero-stat-block">
           <div className="hero-stat">
@@ -1571,6 +1897,23 @@ export default function App() {
               )}
             </div>
           </div>
+
+          <GroundedAnswerDemoSection
+            documents={contextDemoDocuments}
+            question={contextDemoQuestion}
+            result={contextDemoResult}
+            error={contextDemoError}
+            running={runningContextDemo}
+            onReset={resetContextDemo}
+            onAddDocument={addContextDemoDocument}
+            onRun={() => void handleRunContextDemo()}
+            onQuestionChange={(value) => {
+              setContextDemoQuestion(value);
+              setContextDemoResult(null);
+            }}
+            onUpdateDocument={updateContextDemoDocument}
+            onRemoveDocument={removeContextDemoDocument}
+          />
 
           {selectedJob ? (
             <div className="selected-job">

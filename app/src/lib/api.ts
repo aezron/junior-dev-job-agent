@@ -1,5 +1,7 @@
 import type {
   ApplyPlanResponse,
+  ContextDemoDocument,
+  ContextDemoResponse,
   AnswerLibraryEntry,
   ApplicationRecord,
   ApplicationReviewState,
@@ -296,6 +298,25 @@ export async function generateApplyPlan(
 
   if (!response.ok) {
     throw new Error(`Apply plan generation failed (${response.status})`);
+  }
+
+  return response.json();
+}
+
+export async function runContextDemo(
+  question: string,
+  documents: ContextDemoDocument[],
+): Promise<ContextDemoResponse> {
+  const response = await fetch("/api/context-demo/answer", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ question, documents }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Context demo failed (${response.status})`);
   }
 
   return response.json();

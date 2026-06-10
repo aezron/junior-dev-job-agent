@@ -133,11 +133,24 @@ select {
   font-size: 1.05rem;
 }
 
+.inline-link {
+  color: inherit;
+}
+
 .workspace {
   position: relative;
   z-index: 1;
   display: grid;
   grid-template-columns: minmax(360px, 0.95fr) minmax(0, 1.4fr);
+  gap: 24px;
+  margin-top: 24px;
+}
+
+.demo-workspace {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   margin-top: 24px;
 }
@@ -163,6 +176,10 @@ select {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+.hero-actions {
+  margin-top: 18px;
 }
 
 .search-form,
@@ -199,6 +216,16 @@ select {
 
 .facts-editor {
   margin-top: 20px;
+}
+
+.grounded-demo-shell {
+  display: grid;
+  gap: 18px;
+}
+
+.demo-lede {
+  margin-top: 10px;
+  max-width: 62ch;
 }
 
 .facts-grid {
@@ -430,6 +457,14 @@ ul {
   padding-left: 18px;
 }
 
+.compact-list {
+  margin-top: 10px;
+}
+
+.context-demo-output .history-item {
+  align-items: flex-start;
+}
+
 li + li {
   margin-top: 10px;
 }
@@ -638,7 +673,8 @@ li + li {
 
 @media (max-width: 1080px) {
   .hero,
-  .workspace {
+  .workspace,
+  .demo-workspace {
     grid-template-columns: 1fr;
   }
 

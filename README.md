@@ -79,6 +79,55 @@ npm run dev
 
 Frontend runs on `http://localhost:5174` and the API runs on `http://localhost:8787`.
 
+Standalone demo surface:
+
+- `http://localhost:5174/demo`
+
+This route isolates the grounded multi-document answer prototype from the larger job-tracker workflow, which makes it easier to show as a focused portfolio piece.
+
+## Standalone Demo
+
+The `/demo` surface exists to present one narrow product idea cleanly:
+
+- answer a question from a small set of source documents
+- show the evidence snippets used
+- warn when the available context is still incomplete
+
+This is closer to a workflow assistant for operational or underwriting-style review than to a general chatbot. The point is not to sound smart in the abstract. The point is to make the answer traceable and to make uncertainty visible.
+
+### Why It Exists
+
+The main app is useful as a workflow product, but it is broad. For portfolio use, broad tools are harder to explain quickly.
+
+The `/demo` route isolates a tighter problem:
+
+- multi-document retrieval over pasted source material
+- grounded answer generation
+- human-readable evidence trace
+- explicit missing-context detection
+
+That makes it easier to demo in a few minutes and easier to discuss in interviews.
+
+### How It Works
+
+1. Paste one or more source documents.
+2. Ask a question that should be answerable only from those documents.
+3. The server splits the text into snippets and ranks them against the question.
+4. The app returns:
+   - an answer
+   - a completeness state: `grounded`, `partial`, or `insufficient_context`
+   - a list of missing-information signals detected from the source text
+   - the top evidence snippets used
+5. If an LLM is configured, it can synthesize a cleaner final answer from the ranked evidence.
+6. If not, the deterministic fallback still produces a traceable result.
+
+### Tradeoffs
+
+- The retrieval path is intentionally simple and inspectable, not heavily optimized.
+- Missing-context detection is heuristic. It is meant to surface risk, not to act as a formal verifier.
+- The prototype is strongest as a product-thinking and workflow-design example, not as a benchmarked RAG system.
+- The value is in making grounding and uncertainty visible inside a usable interface.
+
 ## Environment
 
 Copy `app/.env.example` to `app/.env` if you want to enable optional providers.
@@ -117,6 +166,9 @@ This is a good portfolio project if it is presented as:
 - grounded AI-assisted generation
 - local-first application tracking
 - human-in-the-loop submission prep
+- focused grounded-answer demo via `/demo`
+
+For a short walkthrough, see [docs/portfolio-demo.md](docs/portfolio-demo.md).
 
 It is a bad portfolio project only if framed as:
 

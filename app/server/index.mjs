@@ -1259,6 +1259,283 @@ async function generateScreeningAnswerWithLlm({
   };
 }
 
+const contextDemoStopwords = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "this",
+  "that",
+  "from",
+  "into",
+  "what",
+  "when",
+  "where",
+  "which",
+  "would",
+  "could",
+  "should",
+  "there",
+  "their",
+  "about",
+  "have",
+  "has",
+  "been",
+  "were",
+  "your",
+  "will",
+  "today",
+  "need",
+  "still",
+  "more",
+  "than",
+  "them",
+  "they",
+  "only",
+  "does",
+  "doesnt",
+]);
+
+function tokenizeForContextDemo(value) {
+  return normalizeTag(value)
+    .split(" ")
+    .filter((term) => term.length > 2 && !contextDemoStopwords.has(term));
+}
+
+function splitContextTextIntoSnippets(value) {
+  return value
+    .split(/\n{2,}|(?<=[.!?])\s+/)
+    .map((part) => part.replace(/\s+/g, " ").trim())
+    .filter((part) => part.length >= 24);
+}
+
+function buildContextDemoSnippets(documents) {
+  return documents.flatMap((document) =>
+    splitContextTextIntoSnippets(document.text).map((excerpt, index) => ({
+      documentId: document.id,
+      label: document.label,
+      excerpt,
+      snippetId: `${document.id}-${index}`,
+    })),
+  );
+}
+
+function scoreContextSnippet(question, snippet) {
+  const questionTerms = tokenizeForContextDemo(question);
+  const snippetTerms = new Set(tokenizeForContextDemo([snippet.label, snippet.excerpt].join(" ")));
+  if (!questionTerms.length || !snippetTerms.size) return 0;
+
+  let overlap = 0;
+  for (const term of questionTerms) {
+    if (snippetTerms.has(term)) overlap += 1;
+  }
+
+  let score = overlap * 3;
+  const normalizedQuestion = normalizeTag(question);
+  const normalizedExcerpt = normalizeTag(snippet.excerpt);
+  if (normalizedQuestion && normalizedExcerpt.includes(normalizedQuestion)) score += 4;
+  if (tokenizeForContextDemo(snippet.label).some((term) => questionTerms.includes(term))) score += 2;
+  if (/\b(missing|awaiting|pending|not provided|not received|to be confirmed)\b/i.test(snippet.excerpt)) {
+    score += 1;
+  }
+  return score;
+}
+
+function extractMissingInformation(documents) {
+  const patterns = [
+    /\bmissing\b[:\s-]*([^.:\n;]+)/i,
+    /\bawaiting\b[:\s-]*([^.:\n;]+)/i,
+    /\bpending\b[:\s-]*([^.:\n;]+)/i,
+    /\bnot provided\b[:\s-]*([^.:\n;]+)/i,
+    /\bnot received\b[:\s-]*([^.:\n;]+)/i,
+    /\bto be confirmed\b[:\s-]*([^.:\n;]+)/i,
+    /\bunknown\b[:\s-]*([^.:\n;]+)/i,
+    /\bindicative only until\b[:\s-]*([^.:\n;]+)/i,
+  ];
+
+  const findings = [];
+  for (const document of documents) {
+    for (const sentence of splitContextTextIntoSnippets(document.text)) {
+      for (const pattern of patterns) {
+        const match = sentence.match(pattern);
+        if (match?.[1]) {
+          findings.push(match[1].replace(/\s+/g, " ").trim());
+        } else if (pattern.test(sentence)) {
+          findings.push(sentence.replace(/\s+/g, " ").trim());
+        }
+      }
+    }
+  }
+
+  return Array.from(new Set(findings.map((item) => item.replace(/^[,:\-\s]+/, "").trim())))
+    .filter(Boolean)
+    .slice(0, 6);
+}
+
+function buildDeterministicContextDemo({ question, documents }) {
+  const normalizedDocuments = documents
+    .filter(
+      (document) =>
+        document &&
+        typeof document.id === "string" &&
+        typeof document.label === "string" &&
+        typeof document.text === "string",
+    )
+    .map((document) => ({
+      id: document.id.trim(),
+      label: document.label.trim() || "Untitled document",
+      text: document.text.trim(),
+    }))
+    .filter((document) => document.id && document.text);
+
+  const rankedSnippets = buildContextDemoSnippets(normalizedDocuments)
+    .map((snippet) => ({
+      ...snippet,
+      score: scoreContextSnippet(question, snippet),
+    }))
+    .filter((snippet) => snippet.score > 0)
+    .sort((left, right) => right.score - left.score);
+
+  const citations = rankedSnippets.slice(0, 4).map((snippet) => ({
+    documentId: snippet.documentId,
+    label: snippet.label,
+    excerpt: truncateText(snippet.excerpt, 220),
+    score: snippet.score,
+  }));
+
+  const missingInformation = extractMissingInformation(normalizedDocuments);
+  const topEvidence = citations.map((citation) => citation.excerpt);
+
+  let completeness = "insufficient_context";
+  if (citations.length && missingInformation.length) {
+    completeness = "partial";
+  } else if (citations.length) {
+    completeness = "grounded";
+  }
+
+  let answer = "I cannot answer this confidently from the provided context yet.";
+  if (citations.length) {
+    const evidenceSummary = topEvidence.slice(0, 2).join(" ");
+    if (completeness === "grounded") {
+      answer = truncateText(
+        `Based on the provided documents, ${evidenceSummary}`,
+        420,
+      );
+    } else {
+      answer = truncateText(
+        `Based on the available documents, ${evidenceSummary} I would not treat this as fully grounded yet because some required context is still missing.`,
+        420,
+      );
+    }
+  }
+
+  const notes = [];
+  notes.push(`${normalizedDocuments.length} documents scanned.`);
+  notes.push(`${citations.length} evidence snippets ranked for this question.`);
+  if (missingInformation.length) {
+    notes.push("Missing-context warning triggered from document language such as missing, pending, or awaiting.");
+  }
+
+  return {
+    answer,
+    completeness,
+    missingInformation,
+    citations,
+    notes,
+    generationMeta: {
+      strategy: "deterministic_fallback",
+      providerName: null,
+      model: null,
+      configSource: authoringEndpoint.configSource,
+      fallbackReason: citations.length
+        ? null
+        : "No strong evidence overlap was found between the question and the provided context.",
+    },
+  };
+}
+
+function sanitizeContextDemoResult(parsed, fallback) {
+  const validCompleteness = ["grounded", "partial", "insufficient_context"].includes(parsed?.completeness)
+    ? parsed.completeness
+    : fallback.completeness;
+  const answer =
+    typeof parsed?.answer === "string" && parsed.answer.trim()
+      ? parsed.answer.trim()
+      : fallback.answer;
+  const notes = normalizeStringArray(parsed?.notes, fallback.notes).slice(0, 5);
+  const missingInformation = normalizeStringArray(
+    parsed?.missingInformation,
+    fallback.missingInformation,
+  ).slice(0, 6);
+  const citations = Array.isArray(parsed?.citations)
+    ? parsed.citations
+        .filter(
+          (entry) =>
+            entry &&
+            typeof entry.documentId === "string" &&
+            typeof entry.label === "string" &&
+            typeof entry.excerpt === "string",
+        )
+        .map((entry) => ({
+          documentId: entry.documentId,
+          label: entry.label,
+          excerpt: truncateText(entry.excerpt.trim(), 220),
+          score: Number.isFinite(Number(entry.score)) ? Number(entry.score) : 0,
+        }))
+        .slice(0, 4)
+    : fallback.citations;
+
+  return {
+    answer,
+    completeness: validCompleteness,
+    missingInformation,
+    citations: citations.length ? citations : fallback.citations,
+    notes,
+  };
+}
+
+function buildContextDemoLlmMessages({ question, citations, missingInformation }) {
+  return [
+    {
+      role: "system",
+      content:
+        "You answer questions strictly from supplied evidence. Do not infer facts that are not in the evidence. If the evidence is incomplete, say so clearly. Return JSON only with shape {\"answer\":\"string\",\"completeness\":\"grounded|partial|insufficient_context\",\"missingInformation\":[\"string\"],\"citations\":[{\"documentId\":\"string\",\"label\":\"string\",\"excerpt\":\"string\",\"score\":0}],\"notes\":[\"string\"]}.",
+    },
+    {
+      role: "user",
+      content: JSON.stringify({
+        question,
+        evidence: citations,
+        detectedMissingInformation: missingInformation,
+      }),
+    },
+  ];
+}
+
+async function generateContextDemoWithLlm({ question, documents }) {
+  const fallback = buildDeterministicContextDemo({ question, documents });
+  const rawText = await callAuthoringLlm(
+    buildContextDemoLlmMessages({
+      question,
+      citations: fallback.citations,
+      missingInformation: fallback.missingInformation,
+    }),
+  );
+  const parsed = extractJsonObject(rawText);
+  const sanitized = sanitizeContextDemoResult(parsed, fallback);
+
+  return {
+    ...sanitized,
+    generationMeta: {
+      strategy: "llm",
+      providerName: authoringEndpoint.providerName,
+      model: authoringEndpoint.model,
+      configSource: authoringEndpoint.configSource,
+      fallbackReason: null,
+    },
+  };
+}
+
 function normalizeRemotiveJob(job) {
   return {
     id: `remotive-${job.id}`,
@@ -1971,6 +2248,42 @@ app.post("/api/application/screening-answer", async (request, response) => {
         model: null,
         configSource: authoringEndpoint.configSource,
         fallbackReason: error instanceof Error ? error.message : "Screening answer generation failed",
+      },
+    });
+  }
+});
+
+app.post("/api/context-demo/answer", async (request, response) => {
+  const question = typeof request.body?.question === "string" ? request.body.question.trim() : "";
+  const documents = Array.isArray(request.body?.documents) ? request.body.documents : [];
+
+  if (!question) {
+    response.status(400).json({ error: "question is required" });
+    return;
+  }
+
+  if (!documents.length) {
+    response.status(400).json({ error: "at least one document is required" });
+    return;
+  }
+
+  try {
+    if (authoringEndpoint.enabled) {
+      const generated = await generateContextDemoWithLlm({ question, documents });
+      response.json(generated);
+      return;
+    }
+
+    response.json(buildDeterministicContextDemo({ question, documents }));
+  } catch (error) {
+    response.json({
+      ...buildDeterministicContextDemo({ question, documents }),
+      generationMeta: {
+        strategy: "deterministic_fallback",
+        providerName: null,
+        model: null,
+        configSource: authoringEndpoint.configSource,
+        fallbackReason: error instanceof Error ? error.message : "Context demo generation failed",
       },
     });
   }

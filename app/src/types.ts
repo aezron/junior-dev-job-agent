@@ -186,3 +186,29 @@ export type ApplyPlanResponse = {
   }>;
   nextSteps: string[];
 };
+
+export type ContextDemoDocument = {
+  id: string;
+  label: string;
+  text: string;
+};
+
+export type ContextDemoResponse = {
+  answer: string;
+  completeness: "grounded" | "partial" | "insufficient_context";
+  missingInformation: string[];
+  citations: Array<{
+    documentId: string;
+    label: string;
+    excerpt: string;
+    score: number;
+  }>;
+  notes: string[];
+  generationMeta: {
+    strategy: "llm" | "deterministic_fallback";
+    providerName: string | null;
+    model: string | null;
+    configSource: string;
+    fallbackReason?: string | null;
+  };
+};
